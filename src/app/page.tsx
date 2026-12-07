@@ -636,7 +636,8 @@ export default function Home() {
 
         // 🎯 Vi bruker DIREKTE fetch for å laste opp → slipper alt av supabase-js bugs
         //    Vi tar OGSÅ AUTH tokenet med bare hvis det finnes (ANON sender kun API key)
-        const url = `${supabaseUrl}/storage/v1/object/varroa-submissions/${encodeURIComponent(objectPath)}`;
+        const encodedObjectPath = objectPath.split("/").map(encodeURIComponent).join("/");
+        const url = `${supabaseUrl}/storage/v1/object/varroa-submissions/${encodedObjectPath}`;
         const headers: Record<string, string> = {
           "apikey": anonKey,
           "Authorization": `Bearer ${jwtMaybe ?? anonKey}`,
@@ -649,11 +650,11 @@ export default function Home() {
         try {
           response = await fetch(url, { method: "POST", headers, body: img.file });
         } catch (fetchErr) {
-          // Nettverksfeil (typisk CORS) — viser tydelig hva det er!
+          // Browsers hide the response when CORS or the connection fails.
           const msg =
             fetchErr instanceof TypeError &&
             (fetchErr.message.toLowerCase().includes("failed") || fetchErr.message === "Failed to fetch")
-              ? `CORS FEIL: Appens domene er IKKE lagt til i Supabase → Project Settings → API → CORS Origins. Legg til https://lek-varroa-scan.vercel.app (og https://*.vercel.app), lagre, prøv igjen. (${fetchErr.message})`
+              ? `Nettleseren fikk ikke et lesbart svar fra lagringstjenesten. Dette kan skyldes nettverk eller CORS, men betyr ikke nødvendigvis at appens domene mangler. Ikke endre CORS før feilen er undersøkt. (${fetchErr.message})`
               : `Nettverksfeil ved bildeopplasting: ${fetchErr instanceof Error ? fetchErr.message : String(fetchErr)}`;
           throw new Error(msg);
         }
@@ -1018,7 +1019,7 @@ export default function Home() {
                         const url =
                           (path ? signedByPath.get(path) : null) ??
                           (path && lastSubmission?.id
-                            ? `${process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/$/, "")}/storage/v1/object/authenticated/varroa-submissions/${encodeURIComponent(path)}`
+                            ? `${process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/$/, "")}/storage/v1/object/authenticated/varroa-submissions/${path.split("/").map(encodeURIComponent).join("/")}`
                             : null);
                         const boxes = note.ai_annotations_pending ?? [];
                         if (!url || boxes.length === 0) return null;
