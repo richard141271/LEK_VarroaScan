@@ -10,7 +10,7 @@ import { getDeviceInfo } from "@/lib/deviceInfo";
 import { isVarroaAdmin } from "@/lib/varroaAdmin";
 import { getSupabaseClient } from "@/lib/supabaseClient";
 import { useOnlineStatus } from "@/lib/useOnlineStatus";
-import { validateImageQuality, type ImageQualityResult } from "@/lib/imageQuality";
+import { validateImageQuality, compressImageFile, type ImageQualityResult } from "@/lib/imageQuality";
 import {
   type VarroaBoundingBox,
   type ImageNote,
@@ -620,11 +620,16 @@ export default function Home() {
       const noteValue = note.trim() ? note.trim() : null;
 
       const submissionId = crypto.randomUUID();
-      const uploadedPaths: string[] = [];
 
-      for (const [index, img] of images.entries()) {
-        step = `Laster opp bilde ${index + 1}/${images.length}`;
-        const ext = img.file.name.split(".").pop()?.toLowerCase();
+      // Komprimer i browseren før opplasting (full-oppløsning telefonbilder er 5-12 MB og tar 5-12s).
+      step = "Komprimerer bilder";
+      const filesToUpload = await Promise.all(images.map((img) => compressImageFile(img.file)));
+
+      // Last opp alle bildene PARALLELT — sekvensiell await per bilde summerer tiden.
+      step = `Laster opp ${images.length} bilde${images.length === 1 ? "" : "r"}`;
+      const uploadedPaths = await Promise.all(
+        filesToUpload.map(async (imgFile) => {
+        const ext = imgFile.name.split(".").pop()?.toLowerCase();
         const safeExt = ext && ext.length <= 10 ? ext : "jpg";
         const filename = crypto.randomUUID() + "." + safeExt;
         const objectPath = `submissions/${submissionId}/${filename}`;
@@ -639,11 +644,11 @@ export default function Home() {
           "cache-control": "max-age=3600",
           "x-upsert": "false",
         };
-        if (img.file.type) headers["content-type"] = img.file.type;
+        if (imgFile.type) headers["content-type"] = imgFile.type;
 
         let response: Response;
         try {
-          response = await fetch(url, { method: "POST", headers, body: img.file });
+          response = await fetch(url, { method: "POST", headers, body: imgFile });
         } catch (fetchErr) {
           // Browsers hide the response when CORS or the connection fails.
           const msg =
@@ -673,8 +678,9 @@ export default function Home() {
           throw new Error(friendly);
         }
 
-        uploadedPaths.push(objectPath);
-      }
+        return objectPath;
+        }),
+      );
 
       const firstImagePath = uploadedPaths[0] ?? null;
       const imageUrl =

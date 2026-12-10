@@ -164,3 +164,55 @@ export async function validateImageQuality(file: File): Promise<ImageQualityResu
     }
   }
 }
+
+const COMPRESS_MAX_DIM = 2048;
+const COMPRESS_JPEG_QUALITY = 0.85;
+
+// Skaler ned + JPEG-kod bildet i browseren før opplasting.
+// Full-oppløsning telefonbilder er 5-12 MB og tar 5-12s å laste opp; dette gir typisk 300-600 KB.
+// Faller trygt tilbake til originalfilen hvis noe feiler, eller hvis resultatet ikke blir mindre.
+export async function compressImageFile(
+  file: File,
+  maxDim = COMPRESS_MAX_DIM,
+  quality = COMPRESS_JPEG_QUALITY,
+): Promise<File> {
+  if (!file.type.startsWith("image/")) return file;
+  let img: HTMLImageElement;
+  try {
+    img = await loadImage(file);
+  } catch {
+    return file;
+  }
+  try {
+    const longest = Math.max(img.width, img.height);
+    if (longest <= 0) return file;
+    const scale = Math.min(1, maxDim / longest);
+    const w = Math.max(1, Math.round(img.width * scale));
+    const h = Math.max(1, Math.round(img.height * scale));
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return file;
+    ctx.drawImage(img, 0, 0, w, h);
+    const blob = await new Promise<Blob | null>((resolve) =>
+      canvas.toBlob(resolve, "image/jpeg", quality),
+    );
+    if (!blob || blob.size >= file.size) return file;
+    const base = file.name.replace(/\.[^.]+$/, "");
+    return new File([blob], `${base}.jpg`, {
+      type: "image/jpeg",
+      lastModified: file.lastModified,
+    });
+  } catch {
+    return file;
+  } finally {
+    if (img.src.startsWith("blob:")) {
+      try {
+        URL.revokeObjectURL(img.src);
+      } catch {
+        // ignore
+      }
+    }
+  }
+}
