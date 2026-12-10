@@ -211,6 +211,7 @@ export default function Home() {
     note: string | null;
     imagesCount: number;
     signedUrls?: { path: string; url: string }[];
+    previewUrls?: string[];
   } | null>(null);
   type AIPollState = {
     status: "PENDING" | "RUNNING" | "DONE" | "FAILED" | "TIMEOUT" | "NOT_STARTED";
@@ -559,6 +560,10 @@ export default function Home() {
     setError(null);
     setIsSubmitting(false);
     setDidSubmit(false);
+    // Frigjør de beholdte lokale forhåndsvisningene fra forrige innsending.
+    for (const u of lastSubmission?.previewUrls ?? []) {
+      try { URL.revokeObjectURL(u); } catch { /* ignore */ }
+    }
     setLastSubmission(null);
     setAiPoll({
       status: "NOT_STARTED",
@@ -785,12 +790,12 @@ export default function Home() {
         note: noteValue,
         imagesCount: uploadedPaths.length,
         signedUrls: signedList,
+        // Behold lokale forhåndsvisninger: storage-bøtta er kun lesbar for admin,
+        // så innsenderen kan ikke hente bildet tilbake. Vi viser det lokale bildet i tilbakemeldingen.
+        previewUrls: images.map((img) => img.previewUrl),
       });
       setDidSubmit(true);
-      setImages((prev) => {
-        for (const img of prev) URL.revokeObjectURL(img.previewUrl);
-        return [];
-      });
+      setImages([]);
       setNote("");
     } catch (e) {
       const raw = e instanceof Error ? e.message : String(e);
@@ -998,6 +1003,7 @@ export default function Home() {
                         const idx = note.image_index;
                         const path = note.url ?? null;
                         const url =
+                          lastSubmission?.previewUrls?.[idx] ??
                           (path ? signedByPath.get(path) : null) ??
                           (path && lastSubmission?.id
                             ? `${getSupabaseUrl()}/storage/v1/object/authenticated/varroa-submissions/${path.split("/").map(encodeURIComponent).join("/")}`
@@ -1020,7 +1026,6 @@ export default function Home() {
                                   src={url}
                                   alt={`Bilde ${idx + 1} analysert`}
                                   className="h-auto w-full object-contain"
-                                  crossOrigin="anonymous"
                                   onError={(e) => {
                                     (e.currentTarget as HTMLImageElement).style.visibility = "hidden";
                                   }}
