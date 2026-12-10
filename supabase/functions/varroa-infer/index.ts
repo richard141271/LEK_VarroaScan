@@ -85,7 +85,8 @@ Deno.serve(async (req: Request) => {
   const sbServiceRole =
     Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? Deno.env.get("SUPABASE_SERVICE_KEY") ?? "";
   const roboKey = Deno.env.get("ROBOFLOW_INFERENCE_KEY") ?? "";
-  const roboUrl = Deno.env.get("ROBOFLOW_WORKFLOW_URL") ?? DEFAULT_WORKFLOW_URL;
+  // Tom streng skal også falle tilbake på standard-URL (env kan være satt til "" av compose).
+  const roboUrl = (Deno.env.get("ROBOFLOW_WORKFLOW_URL") ?? "").trim() || DEFAULT_WORKFLOW_URL;
 
   if (!sbUrl || !sbServiceRole) {
     return jsonResp({ error: "Missing SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY in function env." }, 500);
@@ -166,13 +167,22 @@ Deno.serve(async (req: Request) => {
     if (fromCaller && /^https:\/\//i.test(fromCaller)) finalSigned.push({ path: p, url: fromCaller });
     else missing.push(p);
   }
+  // Server-side signering bygger URL fra den interne SUPABASE_URL (http://api-gw:8000).
+  // Roboflow krever offentlig https:// — bytt base til SUPABASE_PUBLIC_URL når den finnes.
+  const publicBase = (Deno.env.get("SUPABASE_PUBLIC_URL") ?? "").trim().replace(/\/+$/, "");
+  const internalBase = sbUrl.replace(/\/+$/, "");
+  const toPublicStorageUrl = (u: string) =>
+    publicBase && internalBase && u.startsWith(internalBase) ? publicBase + u.slice(internalBase.length) : u;
+
   if (missing.length > 0) {
     const signRes = await supabase.storage
       .from("varroa-submissions")
       .createSignedUrls(missing, 60 * 30);
     if (!signRes.error && signRes.data) {
       for (const it of signRes.data as { path: string; signedUrl: string }[]) {
-        if (it && it.path && it.signedUrl) finalSigned.push({ path: it.path, url: it.signedUrl });
+        if (it && it.path && it.signedUrl) {
+          finalSigned.push({ path: it.path, url: toPublicStorageUrl(it.signedUrl) });
+        }
       }
     }
   }

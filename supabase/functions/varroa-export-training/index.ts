@@ -272,6 +272,14 @@ Deno.serve(async (req: Request) => {
       throw new Error("Failed to sign storage URL: " + (signRes.error?.message ?? "unknown"));
     }
     signedUrl = signRes.data.signedUrl;
+    // Roboflow krever offentlig https:// — bytt intern base (http://api-gw:8000) med SUPABASE_PUBLIC_URL.
+    {
+      const publicBase = (Deno.env.get("SUPABASE_PUBLIC_URL") ?? "").trim().replace(/\/+$/, "");
+      const internalBase = sbUrl.replace(/\/+$/, "");
+      if (publicBase && internalBase && signedUrl.startsWith(internalBase)) {
+        signedUrl = publicBase + signedUrl.slice(internalBase.length);
+      }
+    }
 
     // Core Roboflow Dataset API.
     // Endpoint format: https://api.roboflow.com/dataset/{dataset_id}/{action}

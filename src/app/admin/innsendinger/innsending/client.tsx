@@ -9,6 +9,8 @@ import {
   getAdminReturnInfo,
 } from "@/lib/adminNavigation";
 import { getSupabaseClient } from "@/lib/supabaseClient";
+import { callEdgeFunction } from "@/lib/edgeFunctions";
+import { getBasePath } from "@/lib/env";
 import { useOnlineStatus } from "@/lib/useOnlineStatus";
 import { getVarroaAccess, type VarroaAccess } from "@/lib/varroaRoles";
 import {
@@ -276,6 +278,7 @@ function ZoomableAnnotatedImage({
     endX: number;
     endY: number;
   } | null>(null);
+  const [drawGuidePoint, setDrawGuidePoint] = useState<{ x: number; y: number } | null>(null);
 
   const viewRef = useRef({ scale: 1, tx: 0, ty: 0 });
   useEffect(() => {
@@ -288,6 +291,7 @@ function ZoomableAnnotatedImage({
     setTx(0);
     setTy(0);
     setDrawing(null);
+    setDrawGuidePoint(null);
     imageDataRef.current = null;
     cachedSizeRef.current = null;
     visitedGenRef.current = null;
@@ -339,6 +343,7 @@ function ZoomableAnnotatedImage({
       clickCandidate.current = null;
       pointers.current.clear();
       setDrawing(null);
+      setDrawGuidePoint(null);
     };
 
     const onKeyDown = (e: globalThis.KeyboardEvent) => {
@@ -376,6 +381,7 @@ function ZoomableAnnotatedImage({
     const onBlur = () => {
       drawKeysPressed.current.shift = false;
       drawKeysPressed.current.space = false;
+      setDrawGuidePoint(null);
     };
     const onFocus = () => {
       drawKeysPressed.current.shift = false;
@@ -834,10 +840,15 @@ function ZoomableAnnotatedImage({
 
     const norm = clientToNormalized(e.clientX, e.clientY);
     if (!norm) {
+      setDrawGuidePoint(null);
       startPanFromPointer(e.clientX, e.clientY);
       clickCandidate.current = null;
       setDrawing(null);
       return;
+    }
+
+    if (tool === "draw" && !disabled) {
+      setDrawGuidePoint(norm);
     }
 
     // DRAW tool: start drawing a rectangle box
@@ -885,6 +896,9 @@ function ZoomableAnnotatedImage({
   };
 
   const onPointerMove = (e: PointerEvent<HTMLDivElement>) => {
+    if (tool === "draw" && !disabled) {
+      setDrawGuidePoint(clientToNormalized(e.clientX, e.clientY));
+    }
     if (!pointers.current.has(e.pointerId)) return;
     if (typeof e.shiftKey === "boolean") {
       drawKeysPressed.current.shift = e.shiftKey;
@@ -1121,6 +1135,19 @@ function ZoomableAnnotatedImage({
     return { left, top, width, height };
   };
 
+  const normalizedPointToCssPx = (x: number, y: number) => {
+    const r = getImageDisplayRect();
+    if (!r) return null;
+    return {
+      left: r.imgLeft + x * r.imgWidth,
+      top: r.imgTop + y * r.imgHeight,
+      imgLeft: r.imgLeft,
+      imgTop: r.imgTop,
+      imgWidth: r.imgWidth,
+      imgHeight: r.imgHeight,
+    };
+  };
+
   return (
     <div className="relative select-none">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -1207,6 +1234,7 @@ function ZoomableAnnotatedImage({
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerCancel}
+        onPointerLeave={() => setDrawGuidePoint(null)}
         onDoubleClick={onDoubleClick}
         className={[
           "relative overflow-hidden rounded-3xl bg-zinc-950",
@@ -1233,6 +1261,31 @@ function ZoomableAnnotatedImage({
             onLoad={handleImageLoad}
             className="h-auto max-h-full w-auto max-w-full object-contain select-none"
           />
+
+          {tool === "draw" && !disabled && drawGuidePoint ? (() => {
+            const guidePx = normalizedPointToCssPx(drawGuidePoint.x, drawGuidePoint.y);
+            if (!guidePx) return null;
+            return (
+              <div
+                className="pointer-events-none absolute"
+                style={{
+                  left: guidePx.imgLeft,
+                  top: guidePx.imgTop,
+                  width: guidePx.imgWidth,
+                  height: guidePx.imgHeight,
+                }}
+              >
+                <div
+                  className="absolute left-0 right-0 border-t border-dashed border-amber-300/80"
+                  style={{ top: guidePx.top - guidePx.imgTop, borderTopWidth: "0.5px" }}
+                />
+                <div
+                  className="absolute top-0 bottom-0 border-l border-dashed border-amber-300/80"
+                  style={{ left: guidePx.left - guidePx.imgLeft, borderLeftWidth: "0.5px" }}
+                />
+              </div>
+            );
+          })() : null}
 
           {boxes.map((b) => {
             const px = normalizedToCssPx(b);
@@ -1378,7 +1431,7 @@ export function ProductionSubmissionClient() {
   const isOnline = useOnlineStatus();
   const searchParams = useSearchParams();
   const id = searchParams.get("id");
-  const basePath = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
+  const basePath = getBasePath();
   const supabase = useMemo(() => getSupabaseClient(), []);
   const adminContextSearch = useMemo(() => {
     if (typeof window === "undefined") return "";
@@ -1689,19 +1742,9 @@ export function ProductionSubmissionClient() {
     setExportToast({ kind: "ok", text: "AI starter på nytt. Vent 30–60 sekunder og last siden på nytt." });
     window.setTimeout(() => setExportToast(null), 5000);
     try {
-      const sbUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/$/, "") ?? "";
-      const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "";
-      const { data } = await supabase.auth.getSession();
-      const jwtMaybe = data.session?.access_token ?? anonKey;
-      const headers: Record<string, string> = {
-        "Content-Type": "application/json",
-        apikey: anonKey,
-        Authorization: `Bearer ${jwtMaybe}`,
-      };
-      const res = await fetch(`${sbUrl}/functions/v1/varroa-infer`, {
-        method: "POST",
-        headers,
-        body: JSON.stringify({ submission_id: item.id, signed_images: [] }),
+      const res = await callEdgeFunction(supabase, "varroa-infer", {
+        submission_id: item.id,
+        signed_images: [],
       });
       if (!res.ok) {
         console.warn("rerun ai non-2xx", res.status, res.statusText);
@@ -1792,19 +1835,9 @@ export function ProductionSubmissionClient() {
       }
 
       // Trigger export function
-      const sbUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/$/, "") ?? "";
-      const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "";
-      const { data: sess } = await supabase.auth.getSession();
-      const jwtMaybe = sess.session?.access_token ?? null;
-      const headers: Record<string, string> = {
-        "Content-Type": "application/json",
-        apikey: anonKey,
-        Authorization: `Bearer ${jwtMaybe || anonKey}`,
-      };
-      const res = await fetch(`${sbUrl}/functions/v1/varroa-export-training`, {
-        method: "POST",
-        headers,
-        body: JSON.stringify({ submission_id: item.id, image_index: idx }),
+      const res = await callEdgeFunction(supabase, "varroa-export-training", {
+        submission_id: item.id,
+        image_index: idx,
       });
       const text = await res.text();
       let json: unknown = null;

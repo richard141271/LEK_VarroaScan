@@ -2,7 +2,10 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
+import { normalizeInternalRedirectPath } from "@/lib/adminNavigation";
 import { getAppVersion } from "@/lib/appVersion";
+import { getBasePath, getSupabaseAnonKey, getSupabaseUrl } from "@/lib/env";
+import { callEdgeFunction } from "@/lib/edgeFunctions";
 import { getDeviceInfo } from "@/lib/deviceInfo";
 import { isVarroaAdmin } from "@/lib/varroaAdmin";
 import { getSupabaseClient } from "@/lib/supabaseClient";
@@ -104,14 +107,6 @@ function normalizeReturnUrl(value: string | null) {
   } catch {
     return null;
   }
-}
-
-function normalizeInternalRedirectPath(value: string | null) {
-  const raw = (value ?? "").trim();
-  if (!raw) return null;
-  if (!raw.startsWith("/")) return null;
-  if (raw.startsWith("//")) return null;
-  return raw;
 }
 
 function hasMagicLinkHash(hash: string) {
@@ -239,8 +234,8 @@ export default function Home() {
   const cameraLoopTimerRef = useRef<number | null>(null);
 
   const appVersion = useMemo(() => getAppVersion(), []);
-  const basePath = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
+  const basePath = getBasePath();
+  const supabaseUrl = getSupabaseUrl();
   const sourceParam = useMemo(() => {
     if (typeof window === "undefined") return null;
     const params = new URLSearchParams(window.location.search);
@@ -593,8 +588,8 @@ export default function Home() {
     }
 
     const supabase = getSupabaseClient();
-    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/$/, "") ?? "";
-    const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "";
+    const supabaseUrl = getSupabaseUrl();
+    const anonKey = getSupabaseAnonKey();
     if (!supabase || !supabaseUrl || !anonKey) {
       setError("Appen mangler Supabase-konfig (NEXT_PUBLIC_SUPABASE_URL / NEXT_PUBLIC_SUPABASE_ANON_KEY).");
       return;
@@ -754,19 +749,9 @@ export default function Home() {
       let initialAIStatus: AIPollState["status"] = "PENDING";
       let initialAIError: string | null = null;
       try {
-        const inferUrl = `${supabaseUrl.replace(/\/$/, "")}/functions/v1/varroa-infer`;
-        const headers: Record<string, string> = {
-          "Content-Type": "application/json",
-          apikey: anonKey,
-          Authorization: `Bearer ${jwtMaybe || anonKey}`,
-        };
-        const inferRes = await fetch(inferUrl, {
-          method: "POST",
-          headers,
-          body: JSON.stringify({
-            submission_id: submissionId,
-            signed_images: signedList,
-          }),
+        const inferRes = await callEdgeFunction(supabase, "varroa-infer", {
+          submission_id: submissionId,
+          signed_images: signedList,
         });
         if (!inferRes.ok) {
           let msg = `AI-tjener svarte ikke (HTTP ${inferRes.status})`;
@@ -827,8 +812,6 @@ export default function Home() {
       const supabase = getSupabaseClient();
       const sid = lastSubmission?.id;
       if (!supabase || !sid) return;
-      const sbUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/$/, "") ?? "";
-      const aKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "";
       setAiPoll((p) => ({ ...p, status: "RUNNING", ai_error: null }));
       try {
         await supabase
@@ -846,17 +829,9 @@ export default function Home() {
         /* ignore update failures; edge func may overwrite anyway */
       }
       try {
-        const { data } = await supabase.auth.getSession();
-        const jwtMaybe = data.session?.access_token ?? null;
-        const headers: Record<string, string> = {
-          "Content-Type": "application/json",
-          apikey: aKey,
-          Authorization: `Bearer ${jwtMaybe || aKey}`,
-        };
-        const res = await fetch(`${sbUrl}/functions/v1/varroa-infer`, {
-          method: "POST",
-          headers,
-          body: JSON.stringify({ submission_id: sid, signed_images: [] }),
+        const res = await callEdgeFunction(supabase, "varroa-infer", {
+          submission_id: sid,
+          signed_images: [],
         });
         if (!res.ok) {
           let msg = `AI-tjener svarte ikke (HTTP ${res.status})`;
@@ -1019,7 +994,7 @@ export default function Home() {
                         const url =
                           (path ? signedByPath.get(path) : null) ??
                           (path && lastSubmission?.id
-                            ? `${process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/$/, "")}/storage/v1/object/authenticated/varroa-submissions/${path.split("/").map(encodeURIComponent).join("/")}`
+                            ? `${getSupabaseUrl()}/storage/v1/object/authenticated/varroa-submissions/${path.split("/").map(encodeURIComponent).join("/")}`
                             : null);
                         const boxes = note.ai_annotations_pending ?? [];
                         if (!url || boxes.length === 0) return null;
