@@ -1,17 +1,23 @@
 -- Gjør prod identisk med staging for varroa_submissions policies
--- Og legg til admin bruker
+-- Og sikrer at admin-e-posten har admin-tilgang.
+-- Kjøres atomisk: alt ruller tilbake ved feil.
 
--- 1. Legg til admin bruker i varroa_admins (richard141271@gmail.com)
+begin;
+
+-- 1. Legg til admin bruker i varroa_admins (slår opp id på e-post, miljøuavhengig)
 INSERT INTO public.varroa_admins (user_id)
-VALUES ('b434418d-c111-4644-8f32-4c5403492861')
+SELECT u.id FROM auth.users u
+WHERE u.email = 'richard141271@gmail.com'
 ON CONFLICT (user_id) DO NOTHING;
 
 -- 2. Legg til admin i varroa_user_roles som SUPERADMIN
 INSERT INTO public.varroa_user_roles (user_id, role)
-SELECT 'b434418d-c111-4644-8f32-4c5403492861', 'SUPERADMIN'
-WHERE NOT EXISTS (
-  SELECT 1 FROM public.varroa_user_roles WHERE user_id = 'b434418d-c111-4644-8f32-4c5403492861' AND role = 'SUPERADMIN'
-);
+SELECT u.id, 'SUPERADMIN' FROM auth.users u
+WHERE u.email = 'richard141271@gmail.com'
+  AND NOT EXISTS (
+    SELECT 1 FROM public.varroa_user_roles r
+    WHERE r.user_id = u.id AND r.role = 'SUPERADMIN'
+  );
 
 -- 3. Drop prod-spesifikke admin policies som staging ikke har
 DROP POLICY IF EXISTS "varroa_submissions_admin_select" ON public.varroa_submissions;
@@ -43,3 +49,5 @@ CREATE POLICY "vs_endre_egne_eller_admin" ON public.varroa_submissions
   FOR UPDATE
   USING ((user_id = auth.uid()) OR varroa_is_privileged(auth.uid()))
   WITH CHECK ((user_id = auth.uid()) OR varroa_is_privileged(auth.uid()));
+
+commit;
