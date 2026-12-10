@@ -9,6 +9,8 @@ import {
   getAdminReturnInfo,
 } from "@/lib/adminNavigation";
 import { getSupabaseClient } from "@/lib/supabaseClient";
+import { callEdgeFunction } from "@/lib/edgeFunctions";
+import { getBasePath } from "@/lib/env";
 import { useOnlineStatus } from "@/lib/useOnlineStatus";
 import { getVarroaAccess, type VarroaAccess } from "@/lib/varroaRoles";
 import {
@@ -1429,7 +1431,7 @@ export function ProductionSubmissionClient() {
   const isOnline = useOnlineStatus();
   const searchParams = useSearchParams();
   const id = searchParams.get("id");
-  const basePath = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
+  const basePath = getBasePath();
   const supabase = useMemo(() => getSupabaseClient(), []);
   const adminContextSearch = useMemo(() => {
     if (typeof window === "undefined") return "";
@@ -1740,19 +1742,9 @@ export function ProductionSubmissionClient() {
     setExportToast({ kind: "ok", text: "AI starter på nytt. Vent 30–60 sekunder og last siden på nytt." });
     window.setTimeout(() => setExportToast(null), 5000);
     try {
-      const sbUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/$/, "") ?? "";
-      const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "";
-      const { data } = await supabase.auth.getSession();
-      const jwtMaybe = data.session?.access_token ?? anonKey;
-      const headers: Record<string, string> = {
-        "Content-Type": "application/json",
-        apikey: anonKey,
-        Authorization: `Bearer ${jwtMaybe}`,
-      };
-      const res = await fetch(`${sbUrl}/functions/v1/varroa-infer`, {
-        method: "POST",
-        headers,
-        body: JSON.stringify({ submission_id: item.id, signed_images: [] }),
+      const res = await callEdgeFunction(supabase, "varroa-infer", {
+        submission_id: item.id,
+        signed_images: [],
       });
       if (!res.ok) {
         console.warn("rerun ai non-2xx", res.status, res.statusText);
@@ -1843,19 +1835,9 @@ export function ProductionSubmissionClient() {
       }
 
       // Trigger export function
-      const sbUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/$/, "") ?? "";
-      const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "";
-      const { data: sess } = await supabase.auth.getSession();
-      const jwtMaybe = sess.session?.access_token ?? null;
-      const headers: Record<string, string> = {
-        "Content-Type": "application/json",
-        apikey: anonKey,
-        Authorization: `Bearer ${jwtMaybe || anonKey}`,
-      };
-      const res = await fetch(`${sbUrl}/functions/v1/varroa-export-training`, {
-        method: "POST",
-        headers,
-        body: JSON.stringify({ submission_id: item.id, image_index: idx }),
+      const res = await callEdgeFunction(supabase, "varroa-export-training", {
+        submission_id: item.id,
+        image_index: idx,
       });
       const text = await res.text();
       let json: unknown = null;

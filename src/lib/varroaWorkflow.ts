@@ -88,6 +88,14 @@ export type SignedImage = {
   url: string;
 };
 
+export type VarroaSubmissionListRow = {
+  id: string;
+  created_at: string;
+  note: string | null;
+  status: string;
+  images: string[];
+};
+
 export function formatDateTime(value: string | null | undefined) {
   const raw = String(value ?? "");
   if (!raw) return "—";

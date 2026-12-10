@@ -6,6 +6,7 @@ import {
   getAdminReturnInfo,
 } from "@/lib/adminNavigation";
 import { getSupabaseClient } from "@/lib/supabaseClient";
+import { getBasePath } from "@/lib/env";
 import { useOnlineStatus } from "@/lib/useOnlineStatus";
 import { getVarroaAccess, type VarroaAccess } from "@/lib/varroaRoles";
 import {
@@ -22,7 +23,7 @@ import {
 
 export default function AdminArchivePage() {
   const isOnline = useOnlineStatus();
-  const basePath = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
+  const basePath = getBasePath();
   const supabase = useMemo(() => getSupabaseClient(), []);
   const adminContextSearch = useMemo(() => {
     if (typeof window === "undefined") return "";

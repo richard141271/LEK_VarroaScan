@@ -40,3 +40,9 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# local tooling artifacts
+/.npm/
+/.supabase/
+/supabase/.temp/
+*.log

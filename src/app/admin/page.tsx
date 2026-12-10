@@ -5,8 +5,10 @@ import {
   appendAdminContext,
   getAdminContextSearch,
   getAdminReturnInfo,
+  normalizeInternalRedirectPath,
 } from "@/lib/adminNavigation";
 import { getSupabaseClient } from "@/lib/supabaseClient";
+import { getBasePath } from "@/lib/env";
 import { useOnlineStatus } from "@/lib/useOnlineStatus";
 import { getVarroaAccess, type VarroaAccess } from "@/lib/varroaRoles";
 import {
@@ -23,17 +25,9 @@ import {
   type VarroaSubmissionRecord,
 } from "@/lib/varroaWorkflow";
 
-function normalizeInternalRedirectPath(value: string | null) {
-  if (!value) return null;
-  if (!value.startsWith("/")) return null;
-  if (value.startsWith("//")) return null;
-  if (value.startsWith("/api/")) return null;
-  return value;
-}
-
 export default function AdminInboxPage() {
   const isOnline = useOnlineStatus();
-  const basePath = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
+  const basePath = getBasePath();
   const adminContextSearch = useMemo(() => {
     if (typeof window === "undefined") return "";
     return getAdminContextSearch(window.location.search);

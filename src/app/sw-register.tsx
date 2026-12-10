@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { getBasePath } from "@/lib/env";
 
 export function ServiceWorkerRegister() {
   useEffect(() => {
@@ -8,7 +9,7 @@ export function ServiceWorkerRegister() {
 
     const onLoad = async () => {
       try {
-        const basePath = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
+        const basePath = getBasePath();
         const reg = await navigator.serviceWorker.register(`${basePath}/sw.js`);
         await reg.update();
       } catch {

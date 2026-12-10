@@ -17,6 +17,15 @@ function normalizeReturnUrl(value: string | null) {
   }
 }
 
+export function normalizeInternalRedirectPath(value: string | null) {
+  const raw = (value ?? "").trim();
+  if (!raw) return null;
+  if (!raw.startsWith("/")) return null;
+  if (raw.startsWith("//")) return null;
+  if (raw.startsWith("/api/")) return null;
+  return raw;
+}
+
 function getSearchParams(search: string) {
   return new URLSearchParams(String(search || "").replace(/^\?/, ""));
 }
