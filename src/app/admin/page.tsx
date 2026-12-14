@@ -133,6 +133,7 @@ export default function AdminInboxPage() {
   const [usersLoading, setUsersLoading] = useState(false);
   const [pwTarget, setPwTarget] = useState<VarroaUserRecord | null>(null);
   const [pwValue, setPwValue] = useState("");
+  const [pwConfirm, setPwConfirm] = useState("");
   const [pwBusy, setPwBusy] = useState(false);
 
   const loadUsers = useCallback(async () => {
@@ -569,6 +570,10 @@ export default function AdminInboxPage() {
       setUsersError("Passordet må ha minst 6 tegn.");
       return;
     }
+    if (pwValue !== pwConfirm) {
+      setUsersError("Passordene er ikke like — skriv dem inn på nytt.");
+      return;
+    }
     setUsersError(null);
     setAuthInfo(null);
     setAuthError(null);
@@ -582,6 +587,7 @@ export default function AdminInboxPage() {
       setAuthInfo(`Nytt passord satt for ${pwTarget.email ?? "brukeren"}.`);
       setPwTarget(null);
       setPwValue("");
+      setPwConfirm("");
     } catch (e) {
       const msg =
         typeof e === "object" && e && "message" in e
@@ -1545,33 +1551,54 @@ export default function AdminInboxPage() {
                       <div className="mt-1 text-xs text-amber-300">
                         {pwTarget.email ?? "(mangler e-post)"} — minst 6 tegn.
                       </div>
-                      <div className="mt-3 flex flex-wrap gap-2">
+                      <div className="mt-3 space-y-2">
                         <input
                           type="password"
                           value={pwValue}
                           onChange={(e) => setPwValue(e.target.value)}
                           placeholder="Nytt passord"
                           autoComplete="new-password"
-                          className="h-10 min-w-[200px] flex-1 rounded-xl border border-zinc-700 bg-zinc-950 px-3 text-sm text-zinc-50 outline-none focus:border-amber-500"
+                          className="h-10 w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 text-sm text-zinc-50 outline-none focus:border-amber-500"
                         />
-                        <button
-                          type="button"
-                          disabled={pwBusy || pwValue.length < 6}
-                          onClick={saveUserPassword}
-                          className="h-10 rounded-xl bg-amber-500 px-4 text-xs font-semibold text-zinc-950 active:opacity-90 disabled:opacity-60 hover:bg-amber-400"
-                        >
-                          {pwBusy ? "Lagrer…" : "Lagre passord"}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setPwTarget(null);
-                            setPwValue("");
-                          }}
-                          className="h-10 rounded-xl border border-zinc-800 bg-zinc-900 px-4 text-xs font-semibold text-zinc-300 active:opacity-90 hover:bg-zinc-800"
-                        >
-                          Avbryt
-                        </button>
+                        <input
+                          type="password"
+                          value={pwConfirm}
+                          onChange={(e) => setPwConfirm(e.target.value)}
+                          placeholder="Gjenta passord"
+                          autoComplete="new-password"
+                          className={[
+                            "h-10 w-full rounded-xl border bg-zinc-950 px-3 text-sm text-zinc-50 outline-none",
+                            pwConfirm.length > 0 && pwConfirm !== pwValue
+                              ? "border-red-700 focus:border-red-500"
+                              : "border-zinc-700 focus:border-amber-500",
+                          ].join(" ")}
+                        />
+                        {pwConfirm.length > 0 && pwConfirm !== pwValue ? (
+                          <div className="text-xs text-red-300">
+                            Passordene er ikke like.
+                          </div>
+                        ) : null}
+                        <div className="flex flex-wrap gap-2">
+                          <button
+                            type="button"
+                            disabled={pwBusy || pwValue.length < 6 || pwValue !== pwConfirm}
+                            onClick={saveUserPassword}
+                            className="h-10 rounded-xl bg-amber-500 px-4 text-xs font-semibold text-zinc-950 active:opacity-90 disabled:opacity-60 hover:bg-amber-400"
+                          >
+                            {pwBusy ? "Lagrer…" : "Lagre passord"}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setPwTarget(null);
+                              setPwValue("");
+                              setPwConfirm("");
+                            }}
+                            className="h-10 rounded-xl border border-zinc-800 bg-zinc-900 px-4 text-xs font-semibold text-zinc-300 active:opacity-90 hover:bg-zinc-800"
+                          >
+                            Avbryt
+                          </button>
+                        </div>
                       </div>
                     </div>
                   ) : null}
@@ -1691,6 +1718,7 @@ export default function AdminInboxPage() {
                                 onClick={() => {
                                   setPwTarget(u);
                                   setPwValue("");
+                                  setPwConfirm("");
                                   setUsersError(null);
                                 }}
                                 className="h-9 rounded-xl border border-zinc-800 bg-zinc-900 px-3 text-[11px] font-semibold text-zinc-100 active:opacity-90 hover:bg-zinc-800"
