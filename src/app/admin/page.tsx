@@ -131,6 +131,9 @@ export default function AdminInboxPage() {
   const [users, setUsers] = useState<VarroaUserRecord[]>([]);
   const [usersError, setUsersError] = useState<string | null>(null);
   const [usersLoading, setUsersLoading] = useState(false);
+  const [pwTarget, setPwTarget] = useState<VarroaUserRecord | null>(null);
+  const [pwValue, setPwValue] = useState("");
+  const [pwBusy, setPwBusy] = useState(false);
 
   const loadUsers = useCallback(async () => {
     if (!supabase || !access?.canManageSystem) return;
@@ -557,6 +560,36 @@ export default function AdminInboxPage() {
           ? String((e as { message?: unknown }).message)
           : "Ukjent feil";
       setUsersError(msg);
+    }
+  };
+
+  const saveUserPassword = async () => {
+    if (!supabase || !pwTarget) return;
+    if (pwValue.length < 6) {
+      setUsersError("Passordet må ha minst 6 tegn.");
+      return;
+    }
+    setUsersError(null);
+    setAuthInfo(null);
+    setAuthError(null);
+    setPwBusy(true);
+    try {
+      const res = await supabase.rpc("varroa_admin_set_password", {
+        p_target_user_id: pwTarget.user_id,
+        p_new_password: pwValue,
+      });
+      if (res.error) throw res.error;
+      setAuthInfo(`Nytt passord satt for ${pwTarget.email ?? "brukeren"}.`);
+      setPwTarget(null);
+      setPwValue("");
+    } catch (e) {
+      const msg =
+        typeof e === "object" && e && "message" in e
+          ? String((e as { message?: unknown }).message)
+          : "Ukjent feil";
+      setUsersError(msg);
+    } finally {
+      setPwBusy(false);
     }
   };
 
@@ -1504,6 +1537,45 @@ export default function AdminInboxPage() {
                     return null;
                   })()}
 
+                  {pwTarget ? (
+                    <div className="rounded-2xl border border-amber-900/50 bg-amber-950/20 p-4">
+                      <div className="text-sm font-semibold text-amber-100">
+                        🔑 Sett nytt passord
+                      </div>
+                      <div className="mt-1 text-xs text-amber-300">
+                        {pwTarget.email ?? "(mangler e-post)"} — minst 6 tegn.
+                      </div>
+                      <div className="mt-3 flex flex-wrap gap-2">
+                        <input
+                          type="password"
+                          value={pwValue}
+                          onChange={(e) => setPwValue(e.target.value)}
+                          placeholder="Nytt passord"
+                          autoComplete="new-password"
+                          className="h-10 min-w-[200px] flex-1 rounded-xl border border-zinc-700 bg-zinc-950 px-3 text-sm text-zinc-50 outline-none focus:border-amber-500"
+                        />
+                        <button
+                          type="button"
+                          disabled={pwBusy || pwValue.length < 6}
+                          onClick={saveUserPassword}
+                          className="h-10 rounded-xl bg-amber-500 px-4 text-xs font-semibold text-zinc-950 active:opacity-90 disabled:opacity-60 hover:bg-amber-400"
+                        >
+                          {pwBusy ? "Lagrer…" : "Lagre passord"}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPwTarget(null);
+                            setPwValue("");
+                          }}
+                          className="h-10 rounded-xl border border-zinc-800 bg-zinc-900 px-4 text-xs font-semibold text-zinc-300 active:opacity-90 hover:bg-zinc-800"
+                        >
+                          Avbryt
+                        </button>
+                      </div>
+                    </div>
+                  ) : null}
+
                   <div className="rounded-2xl border border-zinc-800 bg-zinc-950 overflow-hidden">
                     <div className="px-4 py-3 border-b border-zinc-800 text-xs font-semibold text-zinc-400 uppercase tracking-wide">
                     Alle brukere ({users.length})
@@ -1614,6 +1686,17 @@ export default function AdminInboxPage() {
                                   Fjern rolle
                                 </button>
                               ) : null}
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setPwTarget(u);
+                                  setPwValue("");
+                                  setUsersError(null);
+                                }}
+                                className="h-9 rounded-xl border border-zinc-800 bg-zinc-900 px-3 text-[11px] font-semibold text-zinc-100 active:opacity-90 hover:bg-zinc-800"
+                              >
+                                🔑 Passord
+                              </button>
                             </div>
                           </div>
                         );
